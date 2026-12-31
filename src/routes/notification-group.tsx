@@ -13,12 +13,18 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table"
+import { selectableTableFeatures } from "@/lib/table"
 import { ModelNotificationGroupResponseItem } from "@/types"
-import { ColumnDef, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table"
+import { ColumnDef, flexRender, useTable } from "@tanstack/react-table"
 import { useEffect, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import useSWR from "swr"
+
+type NotificationGroupColumn = ColumnDef<
+    typeof selectableTableFeatures,
+    ModelNotificationGroupResponseItem
+>
 
 export default function NotificationGroupPage() {
     const { t } = useTranslation()
@@ -37,85 +43,94 @@ export default function NotificationGroupPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [error])
 
-    const columns: ColumnDef<ModelNotificationGroupResponseItem>[] = [
-        {
-            id: "select",
-            header: ({ table }) => (
-                <Checkbox
-                    checked={
-                        table.getIsAllPageRowsSelected() ||
-                        (table.getIsSomePageRowsSelected() && "indeterminate")
-                    }
-                    onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-                    aria-label="Select all"
-                />
-            ),
-            cell: ({ row }) => (
-                <Checkbox
-                    checked={row.getIsSelected()}
-                    onCheckedChange={(value) => row.toggleSelected(!!value)}
-                    aria-label="Select row"
-                />
-            ),
-            enableSorting: false,
-            enableHiding: false,
-        },
-        {
-            header: "ID",
-            accessorKey: "id",
-            accessorFn: (row) => row.group.id,
-        },
-        {
-            header: t("Name"),
-            accessorKey: "name",
-            accessorFn: (row) => row.group.name,
-            cell: ({ row }) => {
-                const s = row.original
-                return <div className="max-w-48 whitespace-normal break-words">{s.group.name}</div>
+    // 列定义必须保持引用稳定：每次渲染都新建的话，单元格渲染函数在 React 眼里是
+    // 新组件，整行会被卸载重挂，列表一刷新就把正在填写的编辑弹窗关掉、输入清空。
+    const columns: NotificationGroupColumn[] = useMemo(
+        () => [
+            {
+                id: "select",
+                header: ({ table }) => (
+                    <Checkbox
+                        checked={
+                            table.getIsAllPageRowsSelected() ||
+                            (table.getIsSomePageRowsSelected() && "indeterminate")
+                        }
+                        onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+                        aria-label="Select all"
+                    />
+                ),
+                cell: ({ row }) => (
+                    <Checkbox
+                        checked={row.getIsSelected()}
+                        onCheckedChange={(value) => row.toggleSelected(!!value)}
+                        aria-label="Select row"
+                    />
+                ),
+                enableHiding: false,
             },
-        },
-        {
-            header: t("Notifier") + "(ID)",
-            accessorKey: "notifications",
-            accessorFn: (row) => row.notifications,
-            cell: ({ row }) => {
-                const s = row.original
-                return (
-                    <div className="max-w-48 whitespace-normal break-words">
-                        <span>{(s.notifications || []).join(",")}</span>
-                    </div>
-                )
+            {
+                header: "ID",
+                accessorKey: "id",
+                accessorFn: (row) => row.group.id,
             },
-        },
-        {
-            id: "actions",
-            header: t("Actions"),
-            cell: ({ row }) => {
-                const s = row.original
-                return (
-                    <ActionButtonGroup
-                        className="flex gap-2"
-                        delete={{
-                            fn: deleteNotificationGroups,
-                            id: s.group.id,
-                            mutate: mutate,
-                        }}
-                    >
-                        <NotificationGroupCard mutate={mutate} data={s} />
-                    </ActionButtonGroup>
-                )
+            {
+                header: t("Name"),
+                accessorKey: "name",
+                accessorFn: (row) => row.group.name,
+                cell: ({ row }) => {
+                    const s = row.original
+                    return (
+                        <div className="max-w-48 whitespace-normal break-words">{s.group.name}</div>
+                    )
+                },
             },
-        },
-    ]
+            {
+                header: t("Notifier") + "(ID)",
+                accessorKey: "notifications",
+                accessorFn: (row) => row.notifications,
+                cell: ({ row }) => {
+                    const s = row.original
+                    return (
+                        <div className="max-w-48 whitespace-normal break-words">
+                            <span>{(s.notifications || []).join(",")}</span>
+                        </div>
+                    )
+                },
+            },
+            {
+                id: "actions",
+                header: t("Actions"),
+                cell: ({ row }) => {
+                    const s = row.original
+                    return (
+                        <ActionButtonGroup
+                            className="flex gap-2"
+                            delete={{
+                                fn: deleteNotificationGroups,
+                                id: s.group.id,
+                                mutate: mutate,
+                            }}
+                        >
+                            <NotificationGroupCard mutate={mutate} data={s} />
+                        </ActionButtonGroup>
+                    )
+                },
+            },
+        ],
+        [mutate, t],
+    )
 
     const dataCache = useMemo(() => {
         return data ?? []
     }, [data])
 
-    const table = useReactTable({
+    const table = useTable({
+        features: selectableTableFeatures,
         data: dataCache,
         columns,
-        getCoreRowModel: getCoreRowModel(),
+        // 行标识必须取业务主键：默认按数组下标，删除或翻页后勾选状态会落到
+        // 顶上来的另一条记录上，再次批量操作就会误删、误封。
+        getRowId: (row) => String(row.group.id),
     })
 
     const selectedRows = table.getSelectedRowModel().rows
@@ -130,6 +145,7 @@ export default function NotificationGroupPage() {
                         fn: deleteNotificationGroups,
                         id: selectedRows.map((r) => r.original.group.id),
                         mutate: mutate,
+                        clearSelection: () => table.resetRowSelection(),
                     }}
                 >
                     <NotificationGroupCard mutate={mutate} />
@@ -146,9 +162,9 @@ export default function NotificationGroupPage() {
                                         {header.isPlaceholder
                                             ? null
                                             : flexRender(
-                                                header.column.columnDef.header,
-                                                header.getContext(),
-                                            )}
+                                                  header.column.columnDef.header,
+                                                  header.getContext(),
+                                              )}
                                     </TableHead>
                                 )
                             })}

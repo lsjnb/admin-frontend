@@ -20,7 +20,7 @@ import { useMainStore } from "@/hooks/useMainStore"
 import { useMediaQuery } from "@/hooks/useMediaQuery"
 import { cn } from "@/lib/utils"
 import i18next from "i18next"
-import { LogOut, Settings, User2 } from "lucide-react"
+import { Loader2, LogOut, Settings, User2 } from "lucide-react"
 import { DateTime } from "luxon"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -54,9 +54,10 @@ const pages = [
 
 export default function Header() {
     const { t } = useTranslation()
-    const { logout } = useAuth()
+    const { logout, loggingOut } = useAuth()
     const profile = useMainStore((store) => store.profile)
-    const isAdmin = profile?.role === 0
+    // Members also need Settings to reach API Token and OAuth revocation.
+    // The settings page itself keeps administrator-only configuration protected.
 
     const location = useLocation()
     const isDesktop = useMediaQuery("(min-width: 890px)")
@@ -144,28 +145,36 @@ export default function Header() {
                                                         {t("Profile")}
                                                     </div>
                                                 </DropdownMenuItem>
-                                                {isAdmin && (
-                                                    <DropdownMenuItem
-                                                        onClick={() => {
-                                                            setDropdownOpen(false)
-                                                            navigate("/dashboard/settings")
-                                                        }}
-                                                        className="cursor-pointer"
-                                                    >
-                                                        <div className="flex items-center gap-2 w-full">
-                                                            <Settings />
-                                                            {t("Settings")}
-                                                        </div>
-                                                    </DropdownMenuItem>
-                                                )}
+                                                <DropdownMenuItem
+                                                    onClick={() => {
+                                                        setDropdownOpen(false)
+                                                        navigate("/dashboard/settings")
+                                                    }}
+                                                    className="cursor-pointer"
+                                                >
+                                                    <div className="flex items-center gap-2 w-full">
+                                                        <Settings />
+                                                        {t("Settings")}
+                                                    </div>
+                                                </DropdownMenuItem>
                                             </DropdownMenuGroup>
                                             <DropdownMenuSeparator />
                                             <DropdownMenuItem
-                                                onClick={logout}
+                                                disabled={loggingOut}
+                                                onSelect={(event) => {
+                                                    // Keep the menu open so the in-progress
+                                                    // state (and a retry) stays visible.
+                                                    event.preventDefault()
+                                                    logout()
+                                                }}
                                                 className="cursor-pointer"
                                             >
-                                                <LogOut />
-                                                {t("Logout")}
+                                                {loggingOut ? (
+                                                    <Loader2 className="animate-spin" />
+                                                ) : (
+                                                    <LogOut />
+                                                )}
+                                                {loggingOut ? t("LoggingOut") : t("Logout")}
                                             </DropdownMenuItem>
                                         </DropdownMenuContent>
                                     </DropdownMenu>
@@ -347,25 +356,32 @@ export default function Header() {
                                             {t("Profile")}
                                         </div>
                                     </DropdownMenuItem>
-                                    {isAdmin && (
-                                        <DropdownMenuItem
-                                            onClick={() => {
-                                                setDropdownOpen(false)
-                                                navigate("/dashboard/settings")
-                                            }}
-                                            className="cursor-pointer"
-                                        >
-                                            <div className="flex items-center gap-2 w-full">
-                                                <Settings />
-                                                {t("Settings")}
-                                            </div>
-                                        </DropdownMenuItem>
-                                    )}
+                                    <DropdownMenuItem
+                                        onClick={() => {
+                                            setDropdownOpen(false)
+                                            navigate("/dashboard/settings")
+                                        }}
+                                        className="cursor-pointer"
+                                    >
+                                        <div className="flex items-center gap-2 w-full">
+                                            <Settings />
+                                            {t("Settings")}
+                                        </div>
+                                    </DropdownMenuItem>
                                 </DropdownMenuGroup>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem onClick={logout} className="cursor-pointer">
-                                    <LogOut />
-                                    {t("Logout")}
+                                <DropdownMenuItem
+                                    disabled={loggingOut}
+                                    onSelect={(event) => {
+                                        // Keep the menu open so the in-progress state
+                                        // (and a retry) stays visible.
+                                        event.preventDefault()
+                                        logout()
+                                    }}
+                                    className="cursor-pointer"
+                                >
+                                    {loggingOut ? <Loader2 className="animate-spin" /> : <LogOut />}
+                                    {loggingOut ? t("LoggingOut") : t("Logout")}
                                     <DropdownMenuShortcut>⇧⌘Q</DropdownMenuShortcut>
                                 </DropdownMenuItem>
                             </DropdownMenuContent>

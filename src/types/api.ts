@@ -333,6 +333,21 @@ export interface ModelDDNSProfile {
     webhook_url: string
 }
 
+export interface ModelForceUpdateResponse {
+    /** DeliveryID identifies the pending deliveries for subsequent status queries. */
+    delivery_id?: string
+    /** Errors explains entries of Failure, keyed by server ID. */
+    errors?: Record<string, string>
+    failure?: number[]
+    offline?: number[]
+    /**
+     * Pending lists servers whose update was still being delivered when the
+     * request returned. Delivery continues in the background.
+     */
+    pending?: number[]
+    success?: number[]
+}
+
 export interface ModelFrontendTemplate {
     author: string
     is_admin: boolean
@@ -507,6 +522,7 @@ export interface ModelProfileForm {
 }
 
 export interface ModelRule {
+    cycle_adjustments?: Record<string, { bytes: number; period_start?: string }>
     /** 覆盖范围 RuleCoverAll/IgnoreAll */
     cover: number
     /** 流量统计周期 */
@@ -631,10 +647,11 @@ export interface ModelService {
     /** 展示排序，越大越靠前 */
     display_index: number
     duration: number
-    enable_show_in_service: boolean
     enable_trigger_task: boolean
     /** 失败时执行的触发任务id */
     fail_trigger_tasks: number[]
+    /** 对游客隐藏 */
+    hide_for_guest: boolean
     id: number
     latency_notify: boolean
     max_latency: number
@@ -645,6 +662,7 @@ export interface ModelService {
     notify: boolean
     /** 恢复时执行的触发任务id */
     recover_trigger_tasks: number[]
+    server_group_ids?: number[]
     skip_servers: Record<string, boolean>
     target: string
     type: number
@@ -656,9 +674,9 @@ export interface ModelServiceForm {
     /** 展示排序，越大越靠前 */
     display_index: number
     duration: number
-    enable_show_in_service?: boolean
     enable_trigger_task?: boolean
     fail_trigger_tasks: number[]
+    hide_for_guest?: boolean
     latency_notify?: boolean
     /** @default 0 */
     max_latency: number
@@ -669,6 +687,7 @@ export interface ModelServiceForm {
     notification_group_id: number
     notify?: boolean
     recover_trigger_tasks: number[]
+    server_group_ids?: number[]
     skip_servers: Record<string, boolean>
     target: string
     type: number
@@ -689,6 +708,7 @@ export interface ModelServiceResponse {
 }
 
 export interface ModelServiceResponseItem {
+    display_index?: number
     current_down: number
     current_up: number
     delay: number[]
@@ -712,14 +732,23 @@ export interface ModelSetting {
     enable_ip_change_notification: boolean
     /** 通知信息IP不打码 */
     enable_plain_ip_in_notification: boolean
+    /** 是否启用 MCP 入口（默认关闭） */
+    enable_mcp: boolean
     /** 特定服务器IP（多个服务器用逗号分隔） */
     ignored_ip_notification: string
     ignored_ip_notification_server_ids: Record<string, boolean>
     install_host: string
+    dashboard_host: string
     ip_change_notification_group_id: number
     /** 系统语言，默认 zh_CN */
     language: string
     oauth2_providers: string[]
+    /** 成员可使用的完整 NAT 域名；空名单禁用成员 NAT */
+    nat_member_domains?: string[]
+    /** 反代部署下声明对外域名（逗号分隔），防止成员注册冲突 NAT 域名抢占路由 */
+    reserved_hosts: string
+    /** 设备在线时间段统计范围（天），最小 7，最大 3650 */
+    online_stats_days: number
     site_name: string
     /** 用于前端判断生成的安装命令是否启用 TLS */
     tls: boolean
@@ -737,12 +766,18 @@ export interface ModelSettingForm {
     dns_servers?: string
     enable_ip_change_notification?: boolean
     enable_plain_ip_in_notification?: boolean
+    enable_mcp?: boolean
     ignored_ip_notification?: string
     install_host?: string
+    dashboard_host?: string
+    nat_member_domains?: string[]
+    reserved_hosts?: string
     /** IP变更提醒的通知组 */
     ip_change_notification_group_id: number
     /** @minLength 2 */
     language: string
+    /** 设备在线时间段统计范围（天），最小 7，最大 3650 */
+    online_stats_days?: number
     /** @minLength 1 */
     site_name: string
     tls?: boolean
@@ -802,6 +837,11 @@ export interface ModelWAFApiMock {
     block_identifier: number
     block_reason: number
     block_timestamp: number
+    /** Widest range currently blocked that covers ip, such as an IPv6 /48 or /32; absent when not blocked */
+    blocked_range?: string
+    /** Unix time the current block ends; absent when not blocked */
+    blocked_until?: number
     count: number
+    /** An IPv4 address, or an IPv6 /64 prefix: IPv6 failures count per /64 */
     ip: string
 }

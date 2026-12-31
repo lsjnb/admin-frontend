@@ -9,7 +9,8 @@
         }
     ],
     "compilerOptions": {
-        "baseUrl": ".",
+        "ignoreDeprecations": "6.0",
+        // TypeScript 7 resolves paths relative to this config; baseUrl was removed.
         "paths": {
             "@/*": ["./src/*"]
         }

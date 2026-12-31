@@ -14,8 +14,9 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table"
+import { selectableTableFeatures } from "@/lib/table"
 import { ModelAlertRule, triggerModes } from "@/types"
-import { ColumnDef, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table"
+import { ColumnDef, flexRender, useTable } from "@tanstack/react-table"
 import { useEffect, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
@@ -37,104 +38,111 @@ export default function AlertRulePage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [error])
 
-    const columns: ColumnDef<ModelAlertRule>[] = [
-        {
-            id: "select",
-            header: ({ table }) => (
-                <Checkbox
-                    checked={
-                        table.getIsAllPageRowsSelected() ||
-                        (table.getIsSomePageRowsSelected() && "indeterminate")
-                    }
-                    onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-                    aria-label="Select all"
-                />
-            ),
-            cell: ({ row }) => (
-                <Checkbox
-                    checked={row.getIsSelected()}
-                    onCheckedChange={(value) => row.toggleSelected(!!value)}
-                    aria-label="Select row"
-                />
-            ),
-            enableSorting: false,
-            enableHiding: false,
-        },
-        {
-            header: "ID",
-            accessorKey: "id",
-            accessorFn: (row) => row.id,
-        },
-        {
-            header: t("Name"),
-            accessorKey: "name",
-            accessorFn: (row) => row.name,
-            cell: ({ row }) => {
-                const s = row.original
-                return <div className="max-w-32 whitespace-normal break-words">{s.name}</div>
+    // 列定义必须保持引用稳定：每次渲染都新建的话，单元格渲染函数在 React 眼里是
+    // 新组件，整行会被卸载重挂，列表一刷新就把正在填写的编辑弹窗关掉、输入清空。
+    const columns: ColumnDef<typeof selectableTableFeatures, ModelAlertRule>[] = useMemo(
+        () => [
+            {
+                id: "select",
+                header: ({ table }) => (
+                    <Checkbox
+                        checked={
+                            table.getIsAllPageRowsSelected() ||
+                            (table.getIsSomePageRowsSelected() && "indeterminate")
+                        }
+                        onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+                        aria-label="Select all"
+                    />
+                ),
+                cell: ({ row }) => (
+                    <Checkbox
+                        checked={row.getIsSelected()}
+                        onCheckedChange={(value) => row.toggleSelected(!!value)}
+                        aria-label="Select row"
+                    />
+                ),
+                enableHiding: false,
             },
-        },
-        {
-            header: t("NotifierGroup"),
-            accessorKey: "ngroup",
-            accessorFn: (row) => row.notification_group_id,
-        },
-        {
-            header: t("TriggerMode"),
-            accessorKey: "trigger Mode",
-            accessorFn: (row) => triggerModes[row.trigger_mode] || "",
-        },
-        {
-            header: t("Rules"),
-            cell: ({ row }) => {
-                const s = row.original
-                return <CopyButton text={JSON.stringify(s.rules)} />
+            {
+                header: "ID",
+                accessorKey: "id",
+                accessorFn: (row) => row.id,
             },
-        },
-        {
-            header: t("TasksToTriggerOnAlert"),
-            accessorKey: "failTriggerTasks",
-            accessorFn: (row) => row.fail_trigger_tasks,
-        },
-        {
-            header: t("TasksToTriggerAfterRecovery"),
-            accessorKey: "recoverTriggerTasks",
-            accessorFn: (row) => row.recover_trigger_tasks,
-        },
-        {
-            header: t("Enable"),
-            accessorKey: "enable",
-            accessorFn: (row) => row.enable,
-        },
-        {
-            id: "actions",
-            header: t("Actions"),
-            cell: ({ row }) => {
-                const s = row.original
-                return (
-                    <ActionButtonGroup
-                        className="flex gap-2"
-                        delete={{
-                            fn: deleteAlertRules,
-                            id: s.id,
-                            mutate: mutate,
-                        }}
-                    >
-                        <AlertRuleCard mutate={mutate} data={s} />
-                    </ActionButtonGroup>
-                )
+            {
+                header: t("Name"),
+                accessorKey: "name",
+                accessorFn: (row) => row.name,
+                cell: ({ row }) => {
+                    const s = row.original
+                    return <div className="max-w-32 whitespace-normal break-words">{s.name}</div>
+                },
             },
-        },
-    ]
+            {
+                header: t("NotifierGroup"),
+                accessorKey: "ngroup",
+                accessorFn: (row) => row.notification_group_id,
+            },
+            {
+                header: t("TriggerMode"),
+                accessorKey: "trigger Mode",
+                accessorFn: (row) => triggerModes[row.trigger_mode] || "",
+            },
+            {
+                header: t("Rules"),
+                cell: ({ row }) => {
+                    const s = row.original
+                    return <CopyButton text={JSON.stringify(s.rules)} />
+                },
+            },
+            {
+                header: t("TasksToTriggerOnAlert"),
+                accessorKey: "failTriggerTasks",
+                accessorFn: (row) => row.fail_trigger_tasks,
+            },
+            {
+                header: t("TasksToTriggerAfterRecovery"),
+                accessorKey: "recoverTriggerTasks",
+                accessorFn: (row) => row.recover_trigger_tasks,
+            },
+            {
+                header: t("Enable"),
+                accessorKey: "enable",
+                accessorFn: (row) => row.enable,
+            },
+            {
+                id: "actions",
+                header: t("Actions"),
+                cell: ({ row }) => {
+                    const s = row.original
+                    return (
+                        <ActionButtonGroup
+                            className="flex gap-2"
+                            delete={{
+                                fn: deleteAlertRules,
+                                id: s.id,
+                                mutate: mutate,
+                            }}
+                        >
+                            <AlertRuleCard mutate={mutate} data={s} />
+                        </ActionButtonGroup>
+                    )
+                },
+            },
+        ],
+        [mutate, t],
+    )
 
     const dataCache = useMemo(() => {
         return data ?? []
     }, [data])
 
-    const table = useReactTable({
+    const table = useTable({
+        features: selectableTableFeatures,
         data: dataCache,
         columns,
-        getCoreRowModel: getCoreRowModel(),
+        // 行标识必须取业务主键：默认按数组下标，删除或翻页后勾选状态会落到
+        // 顶上来的另一条记录上，再次批量操作就会误删、误封。
+        getRowId: (row) => String(row.id),
     })
 
     const selectedRows = table.getSelectedRowModel().rows
@@ -149,6 +157,7 @@ export default function AlertRulePage() {
                         fn: deleteAlertRules,
                         id: selectedRows.map((r) => r.original.id),
                         mutate: mutate,
+                        clearSelection: () => table.resetRowSelection(),
                     }}
                 >
                     <AlertRuleCard mutate={mutate} />
@@ -165,9 +174,9 @@ export default function AlertRulePage() {
                                         {header.isPlaceholder
                                             ? null
                                             : flexRender(
-                                                header.column.columnDef.header,
-                                                header.getContext(),
-                                            )}
+                                                  header.column.columnDef.header,
+                                                  header.getContext(),
+                                              )}
                                     </TableHead>
                                 )
                             })}

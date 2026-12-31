@@ -12,9 +12,10 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table"
+import { selectableTableFeatures } from "@/lib/table"
 import { ModelService as Service } from "@/types"
 import { serviceTypes } from "@/types"
-import { ColumnDef, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table"
+import { ColumnDef, flexRender, useTable } from "@tanstack/react-table"
 import { useEffect, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
@@ -34,141 +35,153 @@ export default function ServicePage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [error])
 
-    const columns: ColumnDef<Service>[] = [
-        {
-            id: "select",
-            header: ({ table }) => (
-                <Checkbox
-                    checked={
-                        table.getIsAllPageRowsSelected() ||
-                        (table.getIsSomePageRowsSelected() && "indeterminate")
-                    }
-                    onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-                    aria-label="Select all"
-                />
-            ),
-            cell: ({ row }) => (
-                <Checkbox
-                    checked={row.getIsSelected()}
-                    onCheckedChange={(value) => row.toggleSelected(!!value)}
-                    aria-label="Select row"
-                />
-            ),
-            enableSorting: false,
-            enableHiding: false,
-        },
-        {
-            header: "ID",
-            accessorKey: "id",
-            accessorFn: (row) => `${row.id}(${row.display_index ?? 0})`,
-        },
-        {
-            header: t("Name"),
-            accessorFn: (row) => row.name,
-            accessorKey: "name",
-            cell: ({ row }) => {
-                const s = row.original
-                return <div className="max-w-24 whitespace-normal break-words">{s.name}</div>
+    // 列定义必须保持引用稳定：每次渲染都新建的话，单元格渲染函数在 React 眼里是
+    // 新组件，整行会被卸载重挂，列表一刷新就把正在填写的编辑弹窗关掉、输入清空。
+    const columns: ColumnDef<typeof selectableTableFeatures, Service>[] = useMemo(
+        () => [
+            {
+                id: "select",
+                header: ({ table }) => (
+                    <Checkbox
+                        checked={
+                            table.getIsAllPageRowsSelected() ||
+                            (table.getIsSomePageRowsSelected() && "indeterminate")
+                        }
+                        onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+                        aria-label="Select all"
+                    />
+                ),
+                cell: ({ row }) => (
+                    <Checkbox
+                        checked={row.getIsSelected()}
+                        onCheckedChange={(value) => row.toggleSelected(!!value)}
+                        aria-label="Select row"
+                    />
+                ),
+                enableHiding: false,
             },
-        },
-        {
-            header: t("Target"),
-            accessorFn: (row) => row.target,
-            accessorKey: "target",
-            cell: ({ row }) => {
-                const s = row.original
-                return <div className="max-w-24 whitespace-normal break-words">{s.target}</div>
+            {
+                header: "ID",
+                accessorKey: "id",
+                accessorFn: (row) => `${row.id}(${row.display_index ?? 0})`,
             },
-        },
-        {
-            header: t("Coverage"),
-            accessorKey: "cover",
-            accessorFn: (row) => row.cover,
-            cell: ({ row }) => {
-                const s = row.original
-                return (
-                    <div className="max-w-48 whitespace-normal break-words">
-                        {(() => {
-                            switch (s.cover) {
-                            case 0: {
-                                return <span>{t("CoverAll")}</span>
-                            }
-                            case 1: {
-                                return <span>{t("IgnoreAll")}</span>
-                            }
-                            }
-                        })()}
-                    </div>
-                )
+            {
+                header: t("Name"),
+                accessorFn: (row) => row.name,
+                accessorKey: "name",
+                cell: ({ row }) => {
+                    const s = row.original
+                    return <div className="max-w-24 whitespace-normal break-words">{s.name}</div>
+                },
             },
-        },
-        {
-            header: t("SpecificServers"),
-            cell: ({ row }) => {
-                const s = row.original
-                return (
-                    <div className="max-w-32 whitespace-normal break-words">
-                        {Object.keys(s.skip_servers ?? {}).join(",")}
-                    </div>
-                )
+            {
+                header: t("Target"),
+                accessorFn: (row) => row.target,
+                accessorKey: "target",
+                cell: ({ row }) => {
+                    const s = row.original
+                    return <div className="max-w-24 whitespace-normal break-words">{s.target}</div>
+                },
             },
-        },
-        {
-            header: t("Type"),
-            accessorKey: "type",
-            accessorFn: (row) => row.type,
-            cell: ({ row }) => serviceTypes[row.original.type] || "",
-        },
-        {
-            header: t("Interval"),
-            accessorKey: "duration",
-            accessorFn: (row) => row.duration,
-        },
-        {
-            header: t("NotifierGroupID"),
-            accessorKey: "ngroup",
-            accessorFn: (row) => row.notification_group_id,
-        },
-        {
-            header: t("Trigger"),
-            accessorKey: "triggerTask",
-            accessorFn: (row) => row.enable_trigger_task ?? false,
-        },
-        {
-            header: t("TasksToTriggerOnAlert"),
-            accessorKey: "failTriggerTasks",
-            accessorFn: (row) => row.fail_trigger_tasks,
-        },
-        {
-            header: t("TasksToTriggerAfterRecovery"),
-            accessorKey: "recoverTriggerTasks",
-            accessorFn: (row) => row.recover_trigger_tasks,
-        },
-        {
-            id: "actions",
-            header: t("Actions"),
-            cell: ({ row }) => {
-                const s = row.original
-                return (
-                    <ActionButtonGroup
-                        className="flex gap-2"
-                        delete={{ fn: deleteService, id: s.id, mutate: mutate }}
-                    >
-                        <ServiceCard mutate={mutate} data={s} />
-                    </ActionButtonGroup>
-                )
+            {
+                header: t("Coverage"),
+                accessorKey: "cover",
+                accessorFn: (row) => row.cover,
+                cell: ({ row }) => {
+                    const s = row.original
+                    return (
+                        <div className="max-w-48 whitespace-normal break-words">
+                            {(() => {
+                                switch (s.cover) {
+                                    case 0: {
+                                        return <span>{t("CoverAll")}</span>
+                                    }
+                                    case 1: {
+                                        return <span>{t("IgnoreAll")}</span>
+                                    }
+                                }
+                            })()}
+                        </div>
+                    )
+                },
             },
-        },
-    ]
+            {
+                header: t("SpecificServers"),
+                cell: ({ row }) => {
+                    const s = row.original
+                    return (
+                        <div className="max-w-32 whitespace-normal break-words">
+                            {Object.keys(s.skip_servers ?? {}).join(",")}
+                            {!!s.server_group_ids?.length && (
+                                <div>
+                                    {t("ServiceGroups")} · {s.server_group_ids.join(", ")}
+                                </div>
+                            )}
+                        </div>
+                    )
+                },
+            },
+            {
+                header: t("Type"),
+                accessorKey: "type",
+                accessorFn: (row) => row.type,
+                cell: ({ row }) => serviceTypes[row.original.type] || "",
+            },
+            {
+                header: t("Interval"),
+                accessorKey: "duration",
+                accessorFn: (row) => row.duration,
+            },
+            {
+                header: t("NotifierGroupID"),
+                accessorKey: "ngroup",
+                accessorFn: (row) => row.notification_group_id,
+            },
+            {
+                header: t("Trigger"),
+                accessorKey: "triggerTask",
+                accessorFn: (row) => row.enable_trigger_task ?? false,
+            },
+            {
+                header: t("TasksToTriggerOnAlert"),
+                accessorKey: "failTriggerTasks",
+                accessorFn: (row) => row.fail_trigger_tasks,
+            },
+            {
+                header: t("TasksToTriggerAfterRecovery"),
+                accessorKey: "recoverTriggerTasks",
+                accessorFn: (row) => row.recover_trigger_tasks,
+            },
+            {
+                id: "actions",
+                header: t("Actions"),
+                cell: ({ row }) => {
+                    const s = row.original
+                    return (
+                        <ActionButtonGroup
+                            className="flex gap-2"
+                            delete={{ fn: deleteService, id: s.id, mutate: mutate }}
+                        >
+                            <ServiceCard mutate={mutate} data={s} />
+                        </ActionButtonGroup>
+                    )
+                },
+            },
+        ],
+        [mutate, t],
+    )
 
     const dataCache = useMemo(() => {
         return data ?? []
     }, [data])
 
-    const table = useReactTable({
+    const table = useTable({
+        features: selectableTableFeatures,
         data: dataCache,
         columns,
-        getCoreRowModel: getCoreRowModel(),
+        // 行标识必须取业务主键：默认按数组下标，删除或翻页后勾选状态会落到
+        // 顶上来的另一条记录上，再次批量操作就会误删、误封。
+        getRowId: (row) => String(row.id),
     })
 
     const selectedRows = table.getSelectedRowModel().rows
@@ -183,6 +196,7 @@ export default function ServicePage() {
                         fn: deleteService,
                         id: selectedRows.map((r) => r.original.id),
                         mutate: mutate,
+                        clearSelection: () => table.resetRowSelection(),
                     }}
                 >
                     <ServiceCard mutate={mutate} />
@@ -199,9 +213,9 @@ export default function ServicePage() {
                                         {header.isPlaceholder
                                             ? null
                                             : flexRender(
-                                                header.column.columnDef.header,
-                                                header.getContext(),
-                                            )}
+                                                  header.column.columnDef.header,
+                                                  header.getContext(),
+                                              )}
                                     </TableHead>
                                 )
                             })}
